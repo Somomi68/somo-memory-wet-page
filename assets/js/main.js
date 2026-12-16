@@ -206,10 +206,32 @@ const FALLBACK_GALLERY = [
   }
 ];
 
+const FALLBACK_GAMES = [
+  {
+    id: "game-01",
+    title: "小比的記憶花園",
+    subtitle: "Somo’s Memory Garden",
+    cover: "assets/images/games/memory-garden-cover.png",
+    url: "https://somomi68.github.io/somo-interactive-webpage/",
+    controlsHint: "⌨️ 電腦請用方向鍵 ↑ ↓ ← → ｜ 📱 手機可用右下角方向鍵",
+    description: "跟著灰白小兔子的腳步漫遊像素花園，踩踏地圖上 10 個記憶物品解鎖專屬故事與照片影片，同時小心避開巡邏的柴犬！"
+  },
+  {
+    id: "game-02",
+    title: "接水果大作戰",
+    subtitle: "Somo’s Fruit Catcher",
+    cover: "assets/images/games/fruit-catcher-cover.png",
+    url: "https://somomi68.github.io/somos-fruit-catcher/",
+    controlsHint: "🖱️ 滑鼠左右移動（或 ← → / A D）｜ 📱 手機左右滑動拖曳",
+    description: "小比背著木籃來到陽光果園！接住蘋果、西瓜與雙倍分數的櫻桃 🍒，避開扣分水果，千萬別碰到葡萄和榴槤喔！"
+  }
+];
+
 let appState = {
   profile: FALLBACK_PROFILE,
   timeline: FALLBACK_TIMELINE,
   gallery: FALLBACK_GALLERY,
+  games: FALLBACK_GAMES,
   currentFilter: 'all',
   starCount: parseInt(localStorage.getItem('bunny_stars') || '88', 10),
   cherryCount: parseInt(localStorage.getItem('bunny_cherries') || '102', 10)
@@ -218,14 +240,16 @@ let appState = {
 // Safe JSON loader with fallback
 async function loadData() {
   try {
-    const [pRes, tRes, gRes] = await Promise.all([
+    const [pRes, tRes, gRes, gameRes] = await Promise.all([
       fetch('data/profile.json'),
       fetch('data/timeline.json'),
-      fetch('data/gallery.json')
+      fetch('data/gallery.json'),
+      fetch('data/games.json')
     ]);
     if (pRes.ok) appState.profile = await pRes.json();
     if (tRes.ok) appState.timeline = await tRes.json();
     if (gRes.ok) appState.gallery = await gRes.json();
+    if (gameRes.ok) appState.games = await gameRes.json();
   } catch (err) {
     console.info('Loaded data via embedded cache (smooth offline / local preview).');
   }
@@ -449,12 +473,105 @@ function giveCherry(event) {
   spawnFloatingIcon('🌸', xPercent + (Math.random() * 6 - 3));
 }
 
+// Render Games Hub
+function renderGames() {
+  const container = document.getElementById('games-grid');
+  if (!container) return;
+
+  const cardsHtml = appState.games.map(game => `
+    <div class="game-card" data-id="${game.id}" onclick="openGameModal('${game.id}')">
+      <div class="game-card-cover-wrap">
+        <img src="${game.cover}" alt="${game.title}" loading="lazy" />
+      </div>
+      <div class="game-card-body">
+        <h3 class="game-card-title">${game.title}</h3>
+        ${game.subtitle ? `<p class="game-card-subtitle">${game.subtitle}</p>` : ''}
+        <p class="game-card-desc">${game.description}</p>
+        <button class="game-play-btn" type="button">
+          <span>🎮 進入遊戲</span>
+        </button>
+      </div>
+    </div>
+  `).join('');
+
+  const placeholderHtml = `
+    <div class="game-card gallery-card-placeholder game-card-placeholder">
+      <div class="placeholder-inner">
+        <div class="placeholder-icon-wrap">
+          <span class="placeholder-icon">🐇</span>
+          <span class="placeholder-sparkle">✨</span>
+        </div>
+        <h4 class="placeholder-title">更多內容・製作中</h4>
+        <p class="placeholder-en">More Games Coming Soon...</p>
+        <p class="placeholder-desc">更多屬於小比的趣味小遊戲<br>正在持續構思與開發中，敬請期待 🌸</p>
+        <div class="placeholder-pill">Coming Soon</div>
+      </div>
+    </div>
+  `;
+
+  container.innerHTML = cardsHtml + placeholderHtml;
+}
+
+function openGameModal(id) {
+  const game = appState.games.find(g => g.id === id);
+  if (!game) return;
+
+  const modal = document.getElementById('game-fullscreen-modal');
+  const titleEl = document.getElementById('game-fullscreen-title');
+  const hintEl = document.getElementById('game-fullscreen-hint');
+  const iframe = document.getElementById('game-fullscreen-iframe');
+  if (!modal || !iframe) return;
+
+  if (titleEl) titleEl.textContent = game.title;
+  if (hintEl) {
+    hintEl.textContent = game.controlsHint || '⌨️ 請依遊戲內提示操作 ｜ 點擊右側按鈕返回互動專區';
+  }
+  iframe.src = game.url;
+
+  modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+
+  setTimeout(() => {
+    try { iframe.focus(); } catch (e) {}
+  }, 150);
+}
+
+function closeGameModal() {
+  const modal = document.getElementById('game-fullscreen-modal');
+  const iframe = document.getElementById('game-fullscreen-iframe');
+  if (!modal) return;
+
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+
+  modal.classList.remove('active');
+  modal.setAttribute('aria-hidden', 'true');
+  if (iframe) iframe.src = '';
+  document.body.style.overflow = '';
+}
+
+function toggleNativeFullscreen() {
+  const modal = document.getElementById('game-fullscreen-modal');
+  if (!modal) return;
+
+  if (!document.fullscreenElement) {
+    if (modal.requestFullscreen) {
+      modal.requestFullscreen().catch(() => {});
+    }
+  } else if (document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
 // Initialize
 document.addEventListener('DOMContentLoaded', async () => {
   await loadData();
   renderProfile();
   renderTimeline();
   renderGallery();
+  renderGames();
   setupGalleryFilters();
 
   // Tribute buttons event
@@ -472,8 +589,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (e.target === modal) closeLightbox();
     });
   }
+
+  // Game fullscreen modal events
+  const gameCloseBtn = document.getElementById('game-fullscreen-close-btn');
+  const gameFsBtn = document.getElementById('game-native-fullscreen-btn');
+  if (gameCloseBtn) gameCloseBtn.addEventListener('click', closeGameModal);
+  if (gameFsBtn) gameFsBtn.addEventListener('click', toggleNativeFullscreen);
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'Escape') {
+      closeLightbox();
+      closeGameModal();
+    }
   });
 
   // Back to top
